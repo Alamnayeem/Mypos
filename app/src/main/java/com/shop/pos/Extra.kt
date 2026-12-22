@@ -66,6 +66,7 @@ fun restore(c: Context, db: Db, uri: Uri) {
     var qty by remember { mutableStateOf("") }
     var method by remember { mutableStateOf("Cash") }
     var picked by remember { mutableStateOf<Long?>(null) }
+    var doomed by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
     val scope = rememberCoroutineScope()
@@ -93,7 +94,7 @@ fun restore(c: Context, db: Db, uri: Uri) {
     LazyColumn {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("খরচ", "স্টক কেনা", "বাকি আদায়", "ব্যাকআপ", "দোকান", "কাস্টমার", "অ্যাডজাস্ট").forEachIndexed { i, t ->
-                TextButton({ page = i; title = ""; amount = ""; qty = ""; picked = null }) { Text(if (page == i) "● $t" else t) }
+                TextButton({ page = i; doomed = null; title = ""; amount = ""; qty = ""; picked = null }) { Text(if (page == i) "● $t" else t) }
             } }
         }
         when (page) {
@@ -107,7 +108,12 @@ fun restore(c: Context, db: Db, uri: Uri) {
                         else run("খরচ যোগ হয়েছে") { db.store().add(Entry(time = System.currentTimeMillis(), type = "expense", title = title.trim(), amount = a)) }
                     }) { Text("খরচ সেভ") }
                 }
-                items(entries.filter { it.type == "expense" }) { Line("${it.title}: ${tk(it.amount)}") }
+                items(entries.filter { it.type == "expense" }) { e ->
+                    Line("${e.title}: ${tk(e.amount)}", if (doomed == e.id) "মুছতে আবার চাপুন" else "মুছতে চাপুন") {
+                        if (doomed != e.id) doomed = e.id
+                        else { doomed = null; run("খরচ মুছে গেছে") { db.store().deleteEntry(e) } }
+                    }
+                }
             }
             1 -> {
                 item {

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM Sale ORDER BY id DESC") abstract fun sales(): Flow<List<Sale>>
     @Query("SELECT * FROM Entry ORDER BY id DESC") abstract fun entries(): Flow<List<Entry>>
     @Insert abstract suspend fun add(e: Entry)
+    @Delete abstract suspend fun deleteEntry(e: Entry)
     @Query("UPDATE Product SET stock = stock + :q, buy = :price WHERE id = :id") abstract suspend fun restock(id: Long, q: Int, price: Long): Int
     @Transaction open suspend fun purchase(e: Entry, id: Long, q: Int, price: Long) { check(restock(id, q, price) == 1); add(e) }
     @Query("UPDATE Product SET stock = stock + :q WHERE id = :id") abstract suspend fun putBack(id: Long, q: Int)
