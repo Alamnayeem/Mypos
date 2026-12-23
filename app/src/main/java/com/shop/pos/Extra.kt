@@ -60,11 +60,10 @@ fun restore(c: Context, db: Db, uri: Uri) {
 }
 
 @Composable fun More(db: Db, products: List<Product>, sales: List<Sale>, entries: List<Entry>) {
-    var page by remember { mutableStateOf(0) }
+    var page by remember { mutableStateOf(7) }
     var title by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
     var qty by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("Cash") }
     var picked by remember { mutableStateOf<Long?>(null) }
     var doomed by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -77,92 +76,73 @@ fun restore(c: Context, db: Db, uri: Uri) {
         busy = true
         scope.launch {
             try { work(); toast(done); title = ""; amount = ""; qty = ""; picked = null }
-            catch (e: Exception) { toast("কাজটি হয়নি") }
+            catch (e: Exception) { toast("Action failed") }
             busy = false
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u ->
-        if (u != null) run("ব্যাকআপ হয়েছে") { withContext(Dispatchers.IO) { backup(context, db, u) } }
+        if (u != null) run("Backup saved") { withContext(Dispatchers.IO) { backup(context, db, u) } }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
-    val dues = (sales.map { it.customer } + entries.filter { it.type == "collect" }.map { it.title }).distinct()
-        .associateWith { name ->
-            sales.filter { it.customer == name }.sumOf { it.due } -
-                entries.filter { it.type == "collect" && it.title == name }.sumOf { it.amount }
-        }.filter { it.value > 0 }
-
     LazyColumn {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("খরচ", "স্টক কেনা", "বাকি আদায়", "ব্যাকআপ", "দোকান", "কাস্টমার", "অ্যাডজাস্ট").forEachIndexed { i, t ->
+            Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("", "Stock purchase", "", "Backup", "Shop", "Customer", "Adjust", "Petty cash").forEachIndexed { i, t ->
+                if (t.isNotEmpty())
                 TextButton({ page = i; doomed = null; title = ""; amount = ""; qty = ""; picked = null }) { Text(if (page == i) "● $t" else t) }
             } }
         }
         when (page) {
             0 -> {
                 item {
-                    Input("খরচের বিবরণ", title) { title = it }
-                    Input("টাকা", amount, true) { amount = it }
+                    Input("Expense details", title) { title = it }
+                    Input("Amount", amount, true) { amount = it }
                     Button({
                         val a = paisa(amount)
-                        if (title.isBlank() || a == null || a == 0L) toast("সঠিক তথ্য দিন")
-                        else run("খরচ যোগ হয়েছে") { db.store().add(Entry(time = System.currentTimeMillis(), type = "expense", title = title.trim(), amount = a)) }
-                    }) { Text("খরচ সেভ") }
+                        if (title.isBlank() || a == null || a == 0L) toast("Enter valid data")
+                        else run("Expense added") { db.store().add(Entry(time = System.currentTimeMillis(), type = "expense", title = title.trim(), amount = a)) }
+                    }) { Text("Save expense") }
                 }
                 items(entries.filter { it.type == "expense" }) { e ->
-                    Line("${e.title}: ${tk(e.amount)}", if (doomed == e.id) "মুছতে আবার চাপুন" else "মুছতে চাপুন") {
+                    Line("${e.title}: ${tk(e.amount)}", if (doomed == e.id) "Tap again to delete" else "Tap to delete") {
                         if (doomed != e.id) doomed = e.id
-                        else { doomed = null; run("খরচ মুছে গেছে") { db.store().deleteEntry(e) } }
+                        else { doomed = null; run("Expense deleted") { db.store().deleteEntry(e) } }
                     }
                 }
             }
             1 -> {
                 item {
-                    Input("পণ্য খুঁজুন", title) { title = it; picked = null }
-                    Input("পরিমাণ", qty, true) { qty = it }
-                    Input("প্রতি পিস কেনা দাম", amount, true) { amount = it }
+                    Input("Search product", title) { title = it; picked = null }
+                    Input("Quantity", qty, true) { qty = it }
+                    Input("Cost per piece", amount, true) { amount = it }
                     Button({
                         val p = products.find { it.id == picked }
                         val q = qty.toIntOrNull(); val a = paisa(amount)
-                        if (p == null || q == null || q <= 0 || a == null || a == 0L) toast("পণ্য বেছে সঠিক তথ্য দিন")
-                        else run("স্টক যোগ হয়েছে") {
+                        if (p == null || q == null || q <= 0 || a == null || a == 0L) toast("Pick a product and enter valid data")
+                        else run("Stock added") {
                             db.store().purchase(Entry(time = System.currentTimeMillis(), type = "purchase", title = "${p.name} × $q", amount = a * q), p.id, q, a)
                         }
-                    }) { Text("কেনা সেভ") }
+                    }) { Text("Save purchase") }
                 }
                 items(products.filter { it.name.contains(title, true) }.take(20)) { p ->
-                    Line((if (picked == p.id) "✅ " else "") + p.name, "স্টক ${p.stock}") { picked = p.id }
+                    Line((if (picked == p.id) "✅ " else "") + p.name, "Stock ${p.stock}") { picked = p.id }
                 }
-            }
-            2 -> {
-                item {
-                    Text(if (title.isBlank()) "নিচ থেকে কাস্টমার বাছুন" else "কাস্টমার: $title")
-                    Input("আদায়ের টাকা", amount, true) { amount = it }
-                    Row { listOf("Cash", "bKash", "Nagad", "Rocket", "Bank", "Card").chunked(3).forEach { group ->
-                        Column { group.forEach { m -> TextButton({ method = m }) { Text(if (method == m) "● $m" else m) } } }
-                    } }
-                    Button({
-                        val a = paisa(amount)
-                        if (a == null || a == 0L || a > (dues[title] ?: 0L)) toast("কাস্টমার ও সঠিক টাকা দিন")
-                        else run("আদায় হয়েছে") { db.store().add(Entry(time = System.currentTimeMillis(), type = "collect", title = title, amount = a, method = method)) }
-                    }) { Text("আদায় সেভ") }
-                }
-                items(dues.toList()) { (name, due) -> Line(name, "বাকি ${tk(due)}") { title = name } }
             }
             3 -> item {
                 CsvTools(db)
-                Button({ save.launch("pos-backup-${System.currentTimeMillis()}.json") }, Modifier.fillMaxWidth()) { Text("ব্যাকআপ রাখুন") }
-                OutlinedButton({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("ব্যাকআপ ফাইল বাছুন") }
+                Button({ save.launch("pos-backup-${System.currentTimeMillis()}.json") }, Modifier.fillMaxWidth()) { Text("Save backup") }
+                OutlinedButton({ open.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Choose backup file") }
                 restoreUri?.let { u ->
-                    Text("রিস্টোর করলে এখনকার সব ডেটা মুছে যাবে।")
+                    Text("Restoring will erase all current data.")
                     Button({
                         restoreUri = null
-                        run("রিস্টোর হয়েছে") { withContext(Dispatchers.IO) { restore(context, db, u) } }
-                    }) { Text("নিশ্চিত রিস্টোর") }
+                        run("Restored") { withContext(Dispatchers.IO) { restore(context, db, u) } }
+                    }) { Text("Confirm restore") }
                 }
             }
-            4 -> item { ShopForm(); SettingsForm() }
+            4 -> item { ShopForm(); SettingsForm(); ChangePin() }
             5 -> item { Customers(db.store(), sales, entries) }
-            else -> item { Adjust(db.store(), products, entries) }
+            6 -> item { Adjust(db.store(), products, entries) }
+            else -> item { PettyCash(db.store(), true, Modifier) }
         }
     }
 }
@@ -174,12 +154,12 @@ fun restore(c: Context, db: Db, uri: Uri) {
     var address by remember { mutableStateOf(prefs.getString("address", "") ?: "") }
     var phone by remember { mutableStateOf(prefs.getString("phone", "") ?: "") }
     Column {
-        Input("দোকানের নাম", name) { name = it }
-        Input("ঠিকানা", address) { address = it }
-        Input("মোবাইল নম্বর", phone) { phone = it }
+        Input("Shop name", name) { name = it }
+        Input("Address", address) { address = it }
+        Input("Mobile number", phone) { phone = it }
         Button({
             prefs.edit().putString("name", name.trim()).putString("address", address.trim()).putString("phone", phone.trim()).apply()
-            Toast.makeText(context, "সেভ হয়েছে", Toast.LENGTH_SHORT).show()
-        }) { Text("সেভ") }
+            Toast.makeText(context, "Saved", Toast.LENGTH_SHORT).show()
+        }) { Text("Save") }
     }
 }

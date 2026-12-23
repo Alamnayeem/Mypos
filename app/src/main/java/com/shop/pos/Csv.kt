@@ -80,19 +80,19 @@ private suspend fun load(c: Context, db: Db, uri: Uri): Int {
     fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_LONG).show()
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { u ->
         if (u != null) scope.launch {
-            try { withContext(Dispatchers.IO) { export(context, db, u) }; toast("এক্সপোর্ট হয়েছে") }
-            catch (e: Exception) { toast("এক্সপোর্ট হয়নি") }
+            try { withContext(Dispatchers.IO) { export(context, db, u) }; toast("Exported") }
+            catch (e: Exception) { toast("Export failed") }
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) scope.launch {
-            try { val n = withContext(Dispatchers.IO) { load(context, db, u) }; toast("$n টি পণ্য আপডেট হয়েছে") }
-            catch (e: Exception) { toast("ফাইলে ভুল আছে, কিছু বদলানো হয়নি") }
+            try { val n = withContext(Dispatchers.IO) { load(context, db, u) }; toast("$n  products updated") }
+            catch (e: Exception) { toast("File has errors, nothing changed") }
         }
     }
     Column {
-        Text("পণ্যের তালিকা (CSV)")
-        OutlinedButton({ save.launch("products.csv") }, Modifier.fillMaxWidth()) { Text("পণ্য এক্সপোর্ট") }
-        OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("পণ্য ইমপোর্ট") }
+        Text("Product list (CSV)")
+        OutlinedButton({ save.launch("products.csv") }, Modifier.fillMaxWidth()) { Text("Export products") }
+        OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth()) { Text("Import products") }
     }
 }

@@ -14,29 +14,27 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     fun open(n: String) { selected = n; name = n; phone = saved.find { it.name == n }?.phone ?: "" }
     fun close() { selected = null; name = ""; phone = "" }
-    fun due(n: String) = sales.filter { it.customer == n }.sumOf { it.due } -
-        entries.filter { it.type == "collect" && it.title == n }.sumOf { it.amount }
     BackHandler(enabled = selected != null) { close() }
 
     Column {
         val current = selected
-        if (current == null) Input("নতুন কাস্টমার বা খুঁজুন", name) { name = it }
+        if (current == null) Input("New customer or search", name) { name = it }
         else Text(current, style = MaterialTheme.typography.titleLarge)
-        Input("মোবাইল নম্বর", phone) { phone = it }
+        Input("Mobile number", phone) { phone = it }
         Button({
             val c = Customer(name.trim(), phone.trim())
             if (c.name.isNotEmpty()) { close(); scope.launch { store.saveCustomer(c) } }
-        }) { Text("কাস্টমার সেভ") }
+        }) { Text("Save customer") }
         if (current != null) {
-            TextButton({ close() }) { Text("ফিরে যান") }
+            TextButton({ close() }) { Text("Back") }
             val history = sales.filter { it.customer == current }
-            Text("মোট কেনা: ${tk(history.sumOf { it.total })}\nবাকি: ${tk(due(current))}")
+            Text("Total bought: ${tk(history.sumOf { it.total })}")
             history.forEach { Line("#${it.id}  ${tk(it.total)}", it.items) }
         } else {
             val names = (saved.map { it.name } + sales.map { it.customer }).filter { it.isNotBlank() }.distinct().sorted()
             names.filter { it.contains(name, true) }.forEach { n ->
                 val number = saved.find { it.name == n }?.phone ?: ""
-                Line(n, "$number  বাকি ${tk(due(n))}") { open(n) }
+                Line(n, number) { open(n) }
             }
         }
     }

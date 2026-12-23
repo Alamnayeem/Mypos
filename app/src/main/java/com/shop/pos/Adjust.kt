@@ -15,23 +15,23 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     Column {
-        Input("পণ্য খুঁজুন", search) { search = it; picked = null }
+        Input("Search product", search) { search = it; picked = null }
         products.filter { it.name.contains(search, true) }.take(10).forEach { p ->
-            Line((if (picked == p.id) "✅ " else "") + p.name, "এখন স্টক ${p.stock}") { picked = p.id }
+            Line((if (picked == p.id) "✅ " else "") + p.name, "Current stock ${p.stock}") { picked = p.id }
         }
-        Input("গুনে পাওয়া আসল স্টক", count, true) { count = it }
-        Input("কারণ (নষ্ট, হারানো, গণনায় ভুল)", reason) { reason = it }
+        Input("Actual counted stock", count, true) { count = it }
+        Input("Reason (damaged, lost, miscounted)", reason) { reason = it }
         Button({
             val p = products.find { it.id == picked }
             val q = count.toIntOrNull()
             if (p == null || q == null || q < 0 || q == p.stock || reason.isBlank())
-                Toast.makeText(context, "পণ্য, নতুন স্টক ও কারণ দিন", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Enter product, new stock and reason", Toast.LENGTH_SHORT).show()
             else {
                 val note = "${p.name}: ${p.stock} → $q (${reason.trim()})"
                 picked = null; count = ""; reason = ""
                 scope.launch { store.adjust(Entry(time = System.currentTimeMillis(), type = "adjust", title = note, amount = 0), p.id, q - p.stock) }
             }
-        }) { Text("স্টক ঠিক করুন") }
+        }) { Text("Fix stock") }
         entries.filter { it.type == "adjust" }.take(30).forEach { Line(it.title) }
     }
 }

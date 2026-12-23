@@ -39,17 +39,22 @@ import kotlinx.coroutines.flow.Flow
     @Transaction open suspend fun adjust(e: Entry, id: Long, change: Int) { putBack(id, change); add(e) }
     @Delete abstract suspend fun remove(s: Sale)
     @Transaction open suspend fun cancel(s: Sale) {
-        s.lines.split(",").forEach { val (id, q) = it.split(":"); putBack(id.toLong(), q.toInt()) }
+        s.lines.split(",").forEach { val (id, q) = it.split(":"); val n = q.toInt()
+            // A negative number is an item returned in an exchange: take it out of stock again
+            if (n > 0) putBack(id.toLong(), n) else check(take(id.toLong(), -n) == 1)
+        }
+        add(Entry(time = System.currentTimeMillis(), type = "adjust", title = "VOID bill #${s.id} (${s.total / 100.0})", amount = 0))
         remove(s)
     }
     @Query("SELECT * FROM Product") abstract suspend fun all(): List<Product>
     @Upsert abstract suspend fun save(p: Product)
     @Delete abstract suspend fun delete(p: Product)
-    @Insert abstract suspend fun insert(s: Sale)
+    @Insert abstract suspend fun insert(s: Sale): Long
     @Query("UPDATE Product SET stock = stock - :q WHERE id = :id AND stock >= :q") abstract suspend fun take(id: Long, q: Int): Int
-    @Transaction open suspend fun sell(s: Sale, cart: Map<Long, Int>) {
+    @Transaction open suspend fun sell(s: Sale, cart: Map<Long, Int>, back: Map<Long, Int>): Long {
+        back.forEach { (id, q) -> putBack(id, q) }
         cart.forEach { (id, q) -> check(take(id, q) == 1) }
-        insert(s)
+        return insert(s)
     }
 }
 

@@ -1,0 +1,194 @@
+package com.shop.pos
+
+import android.widget.Toast
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+@Composable fun Pos(store: Store, products: List<Product>, cart: MutableMap<Long, Int>, admin: Boolean = true) {
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("") }
+    var bulk by remember { mutableStateOf(false) }
+    var exchange by remember { mutableStateOf(false) }
+    var backSearch by remember { mutableStateOf("") }
+    var backValue by remember { mutableStateOf("") }
+    val back = remember { mutableStateMapOf<Long, Int>() }
+    var discount by remember { mutableStateOf("") }
+    val pay = remember { mutableStateMapOf<String, String>() }
+    var method by remember { mutableStateOf("Cash") }
+    var customer by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var bill by remember { mutableStateOf("") }
+    var ask by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    fun toast(s: String) { signal(context, Signal.ERROR); Toast.makeText(context, s, Toast.LENGTH_LONG).show() }
+    fun add(p: Product) {
+        val q = cart[p.id] ?: 0
+        if (q < p.stock) { cart[p.id] = q + 1; signal(context, Signal.TAP) } else toast("Out of stock")
+    }
+
+    val lines = products.filter { it.id in cart }
+        .map { if (bulk && it.wholesale > 0) it.copy(sell = it.wholesale) else it }
+    val returned = products.filter { it.id in back }
+    val sub = lines.sumOf { it.sell * (cart[it.id] ?: 0) }
+    val autoCredit = returned.sumOf { it.sell * (back[it.id] ?: 0) }
+    val credit = if (backValue.isBlank() || returned.isEmpty()) autoCredit else paisa(backValue)
+    val disc = paisa(discount)
+    val total = sub - (disc ?: 0) - (credit ?: 0)
+    val typed = listOf("bKash", "Nagad", "Rocket", "DBBL", "Pubali").associateWith { paisa(pay[it] ?: "") }
+    // The selected method, left empty, takes everything the other digital methods have not covered
+    val digital = typed.mapValues { (m, v) ->
+        if (m == method && (pay[m] ?: "").isBlank()) (total - typed.values.sumOf { it ?: 0L }).coerceAtLeast(0L) else v
+    }
+    val other = digital.values.sumOf { it ?: 0L }
+    val need = total - other
+    val cashText = pay["Cash"] ?: ""
+    val given = if (cashText.isBlank()) need.coerceAtLeast(0) else paisa(cashText)
+    val change = (given ?: 0L) - need
+    val valid = disc != null && credit != null && given != null && digital.values.all { it != null } &&
+        total >= 0 && need >= 0 && change >= 0
+
+    result?.let { message ->
+        AlertDialog(onDismissRequest = { result = null }, icon = { Text("✅", style = MaterialTheme.typography.displayMedium) }, title = { Text("Sale completed") },
+            text = { Text(message, style = MaterialTheme.typography.headlineSmall) },
+            confirmButton = { Button({ result = null }) { Text("OK") } },
+            dismissButton = { TextButton({ print(context, "bill", bill) }) { Text("Print bill") } })
+    }
+
+    fun submit() {
+                if (!valid) toast("Please check the amounts")
+                else {
+                    busy = true
+                    val sold = lines.associate { it.id to (cart[it.id] ?: 0) }
+                    val gotBack = returned.associate { it.id to (back[it.id] ?: 0) }
+                    val text = (lines.map { "${it.name} × ${sold[it.id]} = ${tk(it.sell * (sold[it.id] ?: 0))}" } +
+                        returned.map { "Returned: ${it.name} × ${gotBack[it.id]}" } +
+                        listOfNotNull(if (change > 0) "Cash received: ${tk(given ?: 0L)}, Change: ${tk(change)}" else null) +
+                        listOfNotNull(if ((credit ?: 0) > 0) "Exchange value: -${tk(credit ?: 0)}" else null)).joinToString("\n")
+                    val cost = lines.sumOf { it.buy * (sold[it.id] ?: 0) } - returned.sumOf { it.buy * (gotBack[it.id] ?: 0) }
+                    fun paid(m: String) = digital[m] ?: 0L
+                    val sale = Sale(time = System.currentTimeMillis(), items = text, customer = customer.trim(), total = total,
+                        profit = total - cost, cash = need, bkash = paid("bKash"), nagad = paid("Nagad"),
+                        due = 0, rocket = paid("Rocket"), bank = paid("Pubali"), card = paid("DBBL"),
+                        lines = (sold.map { "${it.key}:${it.value}" } + gotBack.map { "${it.key}:-${it.value}" }).joinToString(","))
+                    val message = "Change to return: ${tk(change)}"
+                    scope.launch {
+                        try {
+                            val id = store.sell(sale, sold, gotBack)
+                            bill = invoice(sale.copy(id = id), shopHeader(context))
+                            result = message
+                            signal(context, Signal.SUCCESS)
+                            cart.clear(); back.clear(); pay.clear(); method = "Cash"; bulk = false; exchange = false
+                            backValue = ""; discount = ""; customer = ""
+                        } catch (e: Exception) { toast("Sale failed, check the stock") }
+                        busy = false
+                    }
+                }
+            }
+    if (ask) AlertDialog(onDismissRequest = { ask = false }, icon = { Text("🧾", style = MaterialTheme.typography.displaySmall) },
+        title = { Text("Confirm sale") },
+        text = { Text("Total: ${tk(total)}\n" + digital.filterValues { (it ?: 0L) > 0L }.map { "${it.key}: ${tk(it.value ?: 0L)}\n" }.joinToString("") +
+            "Cash: ${tk(need.coerceAtLeast(0L))}\nChange to return: ${tk(change)}", style = MaterialTheme.typography.titleLarge) },
+        confirmButton = { Button({ ask = false; submit() }) { Text("Confirm") } },
+        dismissButton = { TextButton({ ask = false }) { Text("Edit") } })
+
+    LazyColumn {
+        item {
+            Input("Search product or barcode", search) { search = it }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                Button({ scan(context) { code ->
+                    val p = products.find { it.barcode == code }
+                    if (p == null) toast("No product with this barcode") else add(p)
+                } }) { Text("📷 Scan") }
+                products.map { it.category }.filter { it.isNotBlank() }.distinct().sorted().forEach { name ->
+                    TextButton({ category = if (category == name) "" else name }) { Text(if (category == name) "● $name" else name) }
+                }
+            }
+        }
+        if (search.isNotBlank() || category.isNotEmpty()) items(products.filter {
+            (category.isEmpty() || it.category == category) && (it.name.contains(search, true) || it.barcode == search)
+        }) { p ->
+            Line("+ ${p.name}", "${tk(if (bulk && p.wholesale > 0) p.wholesale else p.sell)} • Stock ${p.stock}") { add(p); search = "" }
+        }
+        items(lines) { p ->
+            val q = cart[p.id] ?: return@items
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("${p.name}   ${tk(p.sell)} × $q = ${tk(p.sell * q)}")
+                    Row {
+                        OutlinedButton({ if (q > 1) cart[p.id] = q - 1 else cart.remove(p.id) }) { Text("−") }
+                        OutlinedButton({ add(p) }) { Text("+") }
+                        TextButton({ cart.remove(p.id) }) { Text("Remove") }
+                    }
+                }
+            }
+        }
+        item {
+            Row {
+                FilterChip(selected = bulk, onClick = { bulk = !bulk }, label = { Text("Wholesale") })
+                Spacer(Modifier.width(8.dp))
+                FilterChip(selected = exchange, onClick = { exchange = !exchange; back.clear(); backValue = "" }, label = { Text("Exchange") })
+            }
+            if (exchange) {
+                Input("Product the customer is returning", backSearch) { backSearch = it }
+                if (backSearch.isNotBlank()) products.filter { it.name.contains(backSearch, true) || it.barcode == backSearch }.take(6).forEach { p ->
+                    Line("↩ ${p.name}", tk(p.sell)) { back[p.id] = (back[p.id] ?: 0) + 1; backSearch = "" }
+                }
+                returned.forEach { p -> Line("Return: ${p.name} × ${back[p.id]}", "Tap to remove") { back.remove(p.id) } }
+                if (admin) Input("Exchange value (empty = ${tk(autoCredit)})", backValue, true) { backValue = it }
+            }
+            Input("Discount", discount, true) { discount = it }
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Total payable")
+                    Text(tk(total.coerceAtLeast(0)), style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+            if (total < 0) Text("Exchange not allowed: add products worth ${tk(-total)} more", color = MaterialTheme.colorScheme.error)
+            else {
+                Text("How does the customer pay?")
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("Cash", "bKash", "DBBL", "Pubali", "Nagad", "Rocket").forEach { m ->
+                        FilterChip(selected = method == m, onClick = { method = m; if (m == "Cash") pay.clear() }, label = { Text(m) })
+                        Spacer(Modifier.width(6.dp))
+                    }
+                }
+                digital.keys.filter { it == method || !(pay[it] ?: "").isBlank() }.forEach { m ->
+                    Input("$m amount (empty = ${tk(digital[m] ?: 0L)})", pay[m] ?: "", true) { pay[m] = it }
+                }
+                if (need > 0 || cashText.isNotBlank()) {
+                    Text("Cash to take: ${tk(need.coerceAtLeast(0L))}", style = MaterialTheme.typography.titleLarge)
+                    Input("Cash the customer gave (empty = exact)", cashText, true) { pay["Cash"] = it }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        listOf(100, 500, 1000).forEach { note ->
+                            OutlinedButton({
+                                val now = paisa(pay["Cash"] ?: "") ?: 0L
+                                pay["Cash"] = java.math.BigDecimal.valueOf(now + note * 100L, 2).toPlainString()
+                            }) { Text("+$note") }
+                        }
+                        TextButton({ pay.remove("Cash") }) { Text("Clear") }
+                    }
+                }
+                Text(if (change >= 0) "Change to return: ${tk(change)}" else "Still to pay: ${tk(-change)}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+            Input("Customer name (optional)", customer) { customer = it }
+            Button(enabled = !busy && lines.isNotEmpty() && total >= 0, modifier = Modifier.fillMaxWidth(), onClick = {
+                if (!valid) toast("Please check the amounts") else ask = true
+            }) { Text("COMPLETE SALE") }
+        }
+    }
+}

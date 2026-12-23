@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.shop.pos"
     compileSdk = 34
-    defaultConfig { applicationId = "com.shop.pos"; minSdk = 24; targetSdk = 34; versionCode = 16; versionName = "2.5" }
+    defaultConfig { applicationId = "com.shop.pos"; minSdk = 24; targetSdk = 34; versionCode = 29; versionName = "4.0" }
     signingConfigs { getByName("debug") {
         storeFile = file("debug.p12"); storeType = "pkcs12"
         storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"

@@ -36,8 +36,8 @@ import java.io.File
             file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             picked(file.absolutePath)
         } catch (e: Exception) {
-            Toast.makeText(context, "ছবি নেওয়া যায়নি", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Could not add photo", Toast.LENGTH_SHORT).show()
         }
     }
-    TextButton({ pick.launch("image/*") }) { Text("🖼️ ছবি যোগ করুন") }
+    TextButton({ pick.launch("image/*") }) { Text("🖼️ Add photo") }
 }
