@@ -88,7 +88,7 @@ fun restore(c: Context, db: Db, uri: Uri) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("", "", "", "Backup", "Shop", "Customer", "Adjust", "Petty cash").forEachIndexed { i, t ->
                 if (t.isNotEmpty())
-                TextButton({ page = i; doomed = null; title = ""; amount = ""; qty = ""; picked = null }) { Text(if (page == i) "● $t" else t) }
+                FilterChip(selected = page == i, onClick = { page = i; doomed = null; title = ""; amount = ""; qty = ""; picked = null }, label = { Text(t) }, modifier = Modifier.padding(end = 6.dp))
             } }
         }
         when (page) {

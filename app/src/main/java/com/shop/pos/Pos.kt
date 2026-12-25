@@ -195,7 +195,7 @@ import kotlinx.coroutines.launch
                     color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
             }
             Input("Customer name (optional)", customer) { customer = it }
-            Button(enabled = !busy && lines.isNotEmpty() && total >= 0, modifier = Modifier.fillMaxWidth(), onClick = {
+            Button(enabled = !busy && lines.isNotEmpty() && total >= 0, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).height(56.dp), onClick = {
                 if (!valid) toast("Please check the amounts") else ask = true
             }) { Text("COMPLETE SALE") }
         }

@@ -1,5 +1,7 @@
 package com.shop.pos
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.*
@@ -76,7 +78,7 @@ private fun users(c: Context) = c.getSharedPreferences("users", Context.MODE_PRI
                 }
             }
         } else Column {
-            Row(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED))))
+            Row(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF0B3B8C), Color(0xFF0F9D8A))))
                 .padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (role == "admin") "Admin panel" else "👤 $currentUser", Modifier.weight(1f), color = Color.White,
                     style = MaterialTheme.typography.titleLarge)
@@ -125,7 +127,7 @@ private fun users(c: Context) = c.getSharedPreferences("users", Context.MODE_PRI
     Scaffold(bottomBar = {
         NavigationBar {
             listOf("Sale", "Stock", "Daily", "Petty").forEachIndexed { i, t ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("🛒", "📦", "🧾", "💵")[i]) }, label = { Text(t) })
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Filled.ShoppingCart, Icons.Filled.List, Icons.Filled.DateRange, Icons.Filled.Menu)[i], contentDescription = null) }, label = { Text(t) })
             }
         }
     }) { pad ->

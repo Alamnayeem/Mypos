@@ -1,5 +1,13 @@
 package com.shop.pos
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -48,7 +56,7 @@ class MainActivity : ComponentActivity() {
     Scaffold(bottomBar = {
         NavigationBar {
             listOf("Home", "Sales", "Products", "Reports", "More", "Tools").forEachIndexed { i, t ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("🏠", "🛒", "📦", "🧾", "➕", "🧰")[i]) }, label = { Text(t) })
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Icon(listOf(Icons.Filled.Home, Icons.Filled.ShoppingCart, Icons.Filled.List, Icons.Filled.DateRange, Icons.Filled.Menu, Icons.Filled.Build)[i], contentDescription = null) }, label = { Text(t) })
             }
         }
     }) { pad ->
@@ -66,59 +74,87 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable fun Line(title: String, sub: String = "", image: String = "", onClick: () -> Unit = {}) {
-    ElevatedCard(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable(onClick = onClick)) {
-        Column(Modifier.padding(12.dp)) { Photo(image); Text(title); if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall) }
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (image.isNotBlank()) Photo(image)
+            else Surface(Modifier.size(42.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "•", fontWeight = FontWeight.Bold)
+                }
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
 @Composable fun Input(label: String, value: String, number: Boolean = false, set: (String) -> Unit) {
-    OutlinedTextField(value, set, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+    OutlinedTextField(value, set, Modifier.fillMaxWidth().padding(vertical = 3.dp), label = { Text(label) }, singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+        leadingIcon = if (label.startsWith("Search")) ({ Icon(Icons.Filled.Search, contentDescription = null) }) else null,
+        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface),
         keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text))
 }
 
 @Composable fun Dashboard(products: List<Product>, sales: List<Sale>, entries: List<Entry>, go: (Int) -> Unit) {
-    val start = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-    val today = sales.filter { it.time >= start }
-    val now = entries.filter { it.time >= start }
-    val expense = now.filter { it.type == "expense" }.sumOf { it.amount }
-    fun got(m: String, f: (Sale) -> Long) = m + " received" to tk(today.sumOf(f))
-    val rows = listOf(
-        "Today's sales" to tk(today.sumOf { it.total }), "Today's profit" to tk(today.sumOf { it.profit }),
-        "Number of sales" to "${today.size}",
-        got("Cash") { it.cash }, got("bKash") { it.bkash }, got("Nagad") { it.nagad },
-        got("Rocket") { it.rocket }, got("Pubali") { it.bank }, got("DBBL") { it.card },
-        "Total products" to "${products.size}",
-        "Low stock" to "${products.count { it.stock > 0 && it.stock <= it.minStock }}",
-        "Out of stock" to "${products.count { it.stock == 0 }}")
+    val format = SimpleDateFormat("dd-MM-yyyy", Locale.US)
+    val day = format.format(Date())
+    val today = sales.filter { format.format(Date(it.time)) == day }
+    val low = products.filter { it.stock <= it.minStock }.sortedBy { it.stock }
+    val context = LocalContext.current
+    val paid = listOf("Cash" to today.sumOf { it.cash }, "bKash" to today.sumOf { it.bkash }, "DBBL" to today.sumOf { it.card },
+        "Pubali" to today.sumOf { it.bank }, "Nagad" to today.sumOf { it.nagad }, "Rocket" to today.sumOf { it.rocket })
     LazyColumn {
-        item { QuickActions(go) }
-        items(rows.chunked(2)) { pair ->
-            Row { pair.forEach { (title, value) ->
-                ElevatedCard(Modifier.weight(1f).padding(4.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+                .background(Brush.linearGradient(listOf(Color(0xFF0B3B8C), Color(0xFF0F9D8A)))).padding(20.dp)) {
+                Column {
+                    Text("Today's sales • $day", color = Color.White.copy(alpha = 0.85f))
+                    Text(tk(today.sumOf { it.total }), color = Color.White, style = MaterialTheme.typography.displaySmall)
+                    Text("${today.size} bills   •   Profit ${tk(today.sumOf { it.profit })}", color = Color.White)
+                }
+            }
+            Row { listOf("Products" to products.size, "Low stock" to low.count { it.stock > 0 }, "Out of stock" to low.count { it.stock == 0 }).forEach { (name, n) ->
+                Card(Modifier.weight(1f).padding(4.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(12.dp)) {
-                        Text(title, style = MaterialTheme.typography.labelMedium)
-                        Text(value, style = MaterialTheme.typography.titleLarge)
+                        Text("$n", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(name, style = MaterialTheme.typography.labelMedium)
                     }
                 }
             } }
-        }
-        item { Text("Products to buy", style = MaterialTheme.typography.titleMedium) }
-        item {
-            val context = LocalContext.current
-            val low = products.filter { it.stock <= it.minStock }
-            if (low.isNotEmpty()) Button({
-                val text = low.groupBy { it.supplier.ifBlank { "No supplier" } }.entries.joinToString("\n\n") { group ->
-                    group.key + "\n" + group.value.joinToString("\n") { "• ${it.name} (left ${it.stock} ${it.unit})" }
+            SectionTitle("Quick actions")
+            QuickActions(go)
+            SectionTitle("Payments today")
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(16.dp)) {
+                    paid.forEach { (name, amount) ->
+                        Row(Modifier.padding(vertical = 4.dp)) {
+                            Text(name, Modifier.weight(1f))
+                            Text(tk(amount), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
-                share(context, "Purchase list\n\n" + text)
-            }) { Text("Share purchase list") }
+            }
+            if (low.isNotEmpty()) {
+                SectionTitle("Products to buy")
+                FilledTonalButton({
+                    share(context, "Purchase list\n\n" + low.groupBy { it.supplier.ifBlank { "No supplier" } }.entries.joinToString("\n\n") { group ->
+                        group.key + "\n" + group.value.joinToString("\n") { "• ${it.name} (left ${it.stock} ${it.unit})" }
+                    })
+                }) { Text("Share purchase list") }
+            }
         }
-        items(products.filter { it.stock <= it.minStock }.sortedBy { it.stock }) { p ->
-            Line(p.name, "Stock ${p.stock} ${p.unit}  ${p.supplier}")
-        }
+        items(low) { p -> Line(p.name, "Stock ${p.stock} ${p.unit}  ${p.supplier}", p.image) { go(2) } }
     }
+}
+
+@Composable fun SectionTitle(text: String) {
+    Text(text, Modifier.padding(top = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 }
 
 @Composable fun Products(store: Store, products: List<Product>, cart: MutableMap<Long, Int>) {

@@ -30,11 +30,11 @@ fun signal(c: Context, s: Signal) {
 }
 
 @Composable fun AppTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val colors = if (dark) darkColorScheme(primary = Color(0xFFA5B4FC), onPrimary = Color(0xFF1E1B4B),
-        primaryContainer = Color(0xFF3730A3), secondaryContainer = Color(0xFF312E81),
-        background = Color(0xFF0F1020), surface = Color(0xFF0F1020))
-    else lightColorScheme(primary = Color(0xFF4F46E5), primaryContainer = Color(0xFFE0E7FF),
-        secondaryContainer = Color(0xFFDDD6FE), background = Color(0xFFF6F7FF), surface = Color(0xFFF6F7FF))
+    val colors = if (dark) darkColorScheme(primary = Color(0xFF7FB2FF), onPrimary = Color(0xFF00315C),
+        primaryContainer = Color(0xFF12477F), secondaryContainer = Color(0xFF134E4A), background = Color(0xFF0C1118),
+        surface = Color(0xFF151D28), surfaceVariant = Color(0xFF1F2937))
+    else lightColorScheme(primary = Color(0xFF0B57D0), primaryContainer = Color(0xFFD8E6FF), secondaryContainer = Color(0xFFD5F3EE),
+        background = Color(0xFFF3F6FA), surface = Color.White, surfaceVariant = Color(0xFFE8EDF4))
     MaterialTheme(colorScheme = colors, shapes = Shapes(extraSmall = RoundedCornerShape(12.dp), small = RoundedCornerShape(14.dp),
         medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp)), content = content)
 }

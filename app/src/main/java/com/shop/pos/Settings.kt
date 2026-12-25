@@ -1,5 +1,7 @@
 package com.shop.pos
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -60,11 +62,18 @@ fun loadSettings(c: Context) {
 }
 
 @Composable fun QuickActions(go: (Int) -> Unit) {
-    val actions = listOf("🛒 New sale" to 1, "📦 Products" to 2, "🧾 Report" to 3, "➕ Petty cash" to 4)
+    val actions = listOf("🛒 New sale" to 1, "📦 Products" to 2, "🧾 Reports" to 3, "💵 Petty cash" to 4, "🧰 Tools" to 5)
     Column {
-        actions.chunked(2).forEach { pair ->
-            Row { pair.forEach { (label, tab) ->
-                Button({ go(tab) }, Modifier.weight(1f)) { Text(label) }
+        actions.chunked(3).forEach { group ->
+            Row { group.forEach { (label, tab) ->
+                val (icon, name) = label.split(" ", limit = 2)
+                Card(Modifier.weight(1f).padding(4.dp).clickable { go(tab) },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(icon, style = MaterialTheme.typography.headlineMedium)
+                        Text(name, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             } }
         }
     }
