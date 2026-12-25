@@ -10,6 +10,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,37 +32,85 @@ private fun prefs(c: Context) = c.getSharedPreferences("shop", Context.MODE_PRIV
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
 }
 
+// Name of the person who is logged in; printed on each bill
+var currentUser = ""
+
+private fun users(c: Context) = c.getSharedPreferences("users", Context.MODE_PRIVATE)
+
 @Composable fun Root(db: Db) {
     var role by remember { mutableStateOf("") }
-    var pin by remember { mutableStateOf("") }
+    var asAdmin by remember { mutableStateOf(false) }
+    var id by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
     val context = LocalContext.current
-    fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_SHORT).show()
+    fun fail(s: String) { signal(context, Signal.ERROR); Toast.makeText(context, s, Toast.LENGTH_SHORT).show() }
+    fun enter(newRole: String, name: String) { currentUser = name; id = ""; pass = ""; role = newRole; signal(context, Signal.SUCCESS) }
     Surface(Modifier.fillMaxSize()) {
         if (role.isEmpty()) {
-            val saved = prefs(context).getString("pin", null)
-            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text("🛍️", Modifier.padding(24.dp), style = MaterialTheme.typography.displayMedium)
-                }
-                Text("Shop POS", Modifier.padding(16.dp), style = MaterialTheme.typography.headlineLarge)
-                PinField(if (saved == null) "Create admin PIN (4+ digits)" else "Admin PIN", pin) { pin = it }
-                Button({
-                    if (saved == null && pin.length < 4) toast("Use at least 4 digits")
-                    else if (saved != null && hash(pin) != saved) { signal(context, Signal.ERROR); toast("Wrong PIN") }
-                    else {
-                        if (saved == null) prefs(context).edit().putString("pin", hash(pin)).apply()
-                        pin = ""; role = "admin"
+            val pin = prefs(context).getString("pin", null)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.logo), contentDescription = null, modifier = Modifier.size(120.dp))
+                Text(prefs(context).getString("name", "")?.ifBlank { null } ?: "Shop POS", Modifier.padding(16.dp),
+                    style = MaterialTheme.typography.headlineLarge)
+                if (pin == null) {
+                    PinField("Create admin PIN (4+ digits)", pass) { pass = it }
+                    Button({
+                        if (pass.length < 4) fail("Use at least 4 digits")
+                        else { prefs(context).edit().putString("pin", hash(pass)).apply(); enter("admin", "Admin") }
+                    }, Modifier.fillMaxWidth()) { Text("Create admin") }
+                } else {
+                    Row {
+                        FilterChip(selected = !asAdmin, onClick = { asAdmin = false; pass = "" }, label = { Text("User") })
+                        Spacer(Modifier.width(8.dp))
+                        FilterChip(selected = asAdmin, onClick = { asAdmin = true; pass = "" }, label = { Text("Admin") })
                     }
-                }, Modifier.fillMaxWidth()) { Text("Admin login") }
-                if (saved != null) OutlinedButton({ pin = ""; role = "user" }, Modifier.fillMaxWidth()) { Text("User (cashier) login") }
+                    if (!asAdmin) Input("User ID", id) { id = it }
+                    OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text(if (asAdmin) "Admin PIN" else "Password") }, visualTransformation = PasswordVisualTransformation())
+                    Button({
+                        val name = id.trim().lowercase()
+                        if (asAdmin) { if (hash(pass) == pin) enter("admin", "Admin") else fail("Wrong PIN") }
+                        else if (users(context).getString(name, null) == hash(pass)) enter("user", name)
+                        else fail("Wrong ID or password")
+                    }, Modifier.fillMaxWidth()) { Text("Login") }
+                }
             }
         } else Column {
             Row(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF4F46E5), Color(0xFF7C3AED))))
                 .padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (role == "admin") "Admin panel" else "User", Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleLarge)
+                Text(if (role == "admin") "Admin panel" else "👤 $currentUser", Modifier.weight(1f), color = Color.White,
+                    style = MaterialTheme.typography.titleLarge)
                 TextButton({ role = "" }) { Text("Logout", color = Color.White) }
             }
             Box(Modifier.weight(1f)) { if (role == "admin") App(db) else UserApp(db) }
+        }
+    }
+}
+
+@Composable fun UsersForm() {
+    val context = LocalContext.current
+    var id by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var doomed by remember { mutableStateOf("") }
+    var names by remember { mutableStateOf(users(context).all.keys.sorted()) }
+    fun toast(s: String) = Toast.makeText(context, s, Toast.LENGTH_SHORT).show()
+    Column {
+        Text("Users (cashiers)", style = MaterialTheme.typography.titleLarge)
+        Input("User ID", id) { id = it }
+        Input("Password (4+ characters)", pass) { pass = it }
+        Button({
+            val name = id.trim().lowercase()
+            if (name.isEmpty() || pass.length < 4) toast("Enter an ID and a 4+ character password")
+            else {
+                users(context).edit().putString(name, hash(pass)).apply()
+                names = (names + name).distinct().sorted(); id = ""; pass = ""; toast("User saved")
+            }
+        }) { Text("Save user") }
+        names.forEach { name ->
+            Line("👤 $name", if (doomed == name) "Tap again to delete" else "Tap to delete") {
+                if (doomed != name) doomed = name
+                else { users(context).edit().remove(name).apply(); names = names - name; doomed = "" }
+            }
         }
     }
 }

@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.shop.pos"
     compileSdk = 34
-    defaultConfig { applicationId = "com.shop.pos"; minSdk = 24; targetSdk = 34; versionCode = 29; versionName = "4.0" }
+    defaultConfig { applicationId = "com.shop.pos"; minSdk = 24; targetSdk = 34; versionCode = 33; versionName = "5.0" }
     signingConfigs { getByName("debug") {
         storeFile = file("debug.p12"); storeType = "pkcs12"
         storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android"
@@ -22,5 +22,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.room:room-ktx:2.6.1")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.zxing:core:3.5.3")
     ksp("androidx.room:room-compiler:2.6.1")
 }

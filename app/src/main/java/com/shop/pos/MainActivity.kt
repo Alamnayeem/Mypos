@@ -47,8 +47,8 @@ class MainActivity : ComponentActivity() {
     val cart = remember { mutableStateMapOf<Long, Int>() }
     Scaffold(bottomBar = {
         NavigationBar {
-            listOf("Home", "Sales", "Products", "Reports", "More").forEachIndexed { i, t ->
-                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("🏠", "🛒", "📦", "🧾", "➕")[i]) }, label = { Text(t) })
+            listOf("Home", "Sales", "Products", "Reports", "More", "Tools").forEachIndexed { i, t ->
+                NavigationBarItem(selected = tab == i, onClick = { tab = i }, icon = { Text(listOf("🏠", "🛒", "📦", "🧾", "➕", "🧰")[i]) }, label = { Text(t) })
             }
         }
     }) { pad ->
@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 0 -> Dashboard(products, sales, entries) { tab = it }
                 1 -> Pos(store, products, cart)
                 2 -> Products(store, products, cart)
+                5 -> Tools(store, products, sales, entries)
                 3 -> Reports(store, sales, entries)
                 else -> More(db, products, sales, entries)
             }

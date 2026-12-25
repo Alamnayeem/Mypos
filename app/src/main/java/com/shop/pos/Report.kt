@@ -36,16 +36,79 @@ fun share(c: Context, text: String) {
 
 private var printing: WebView? = null
 
+private fun esc(s: String) = TextUtils.htmlEncode(s)
+private fun row(a: String, b: String, cls: String = "") = "<tr class='$cls'><td>${esc(a)}</td><td class='r'>${esc(b)}</td></tr>"
+
+// Thermal invoice made from the invoice text: header ---- items ---- totals
+private fun receiptHtml(text: String): String {
+    val parts = text.split("----------------")
+    val head = parts[0].lines().filter { it.isNotBlank() }
+    val mark = head.indexOfFirst { it.startsWith("INVOICE") }.coerceAtLeast(0)
+    val shop = head.take(mark)
+    val item = Regex("^(.*) × (\\d+) = (.*)$")
+    var number = 0
+    val items = parts.getOrElse(1) { "" }.lines().filter { it.isNotBlank() }.joinToString("") { line ->
+        val m = item.find(line)
+        if (m == null) "<tr><td colspan='2' class='note'>${esc(line)}</td></tr>"
+        else {
+            val (name, qty, amount) = m.destructured
+            val each = paisa(amount.removePrefix("৳"))?.let { it / qty.toLong().coerceAtLeast(1) }
+            number++
+            "<tr><td colspan='2'><b>$number. ${esc(name)}</b></td></tr>" + row("$qty × ${each?.let { tk(it) } ?: ""}", amount, "line")
+        }
+    }
+    val totals = parts.getOrElse(2) { "" }.lines().filter { it.isNotBlank() && it != "Thank you" }.joinToString("") {
+        val cls = if (it.startsWith("Grand total")) "total" else if (it.startsWith("Change returned")) "strong" else ""
+        row(it.substringBefore(": "), it.substringAfter(": ", ""), cls)
+    }
+    val info = head.drop(mark + 1).joinToString("") { row(it.substringBefore(": "), it.substringAfter(": ", "")) }
+    return "<div class='c'><div class='shop'>${esc(shop.firstOrNull() ?: "Shop POS")}</div>" +
+        shop.drop(1).joinToString("") { "<div>${esc(it)}</div>" } + "</div>" +
+        "<div class='title'>${esc(head.getOrElse(mark) { "INVOICE" })}</div><table>$info</table>" +
+        "<table><tr class='th'><td>DESCRIPTION</td><td class='r'>AMOUNT</td></tr>$items</table><table class='sum'>$totals</table>" +
+        "<hr><div class='c'><b>Thank you for shopping with us!</b><br>Please keep this invoice for exchange</div>"
+}
+
+// A4 report: "name = value" and "name: value" lines become table rows
+private fun reportHtml(c: Context, title: String, text: String): String {
+    val heading = when {
+        title.startsWith("daily") -> "Daily Sales Report"
+        title.startsWith("petty") -> "Petty Cash Statement"
+        else -> "Business Report"
+    }
+    val rows = text.lines().filter { it.isNotBlank() }.joinToString("") { line ->
+        val split = if (" = " in line) " = " else ": "
+        if (split in line && !line.startsWith("Report:")) row(line.substringBefore(split), line.substringAfter(split))
+        else "<tr class='section'><td colspan='2'>${esc(line.removeSuffix(":"))}</td></tr>"
+    }
+    return "<div class='banner'><div class='shop'>${esc(shopHeader(c).ifBlank { "Shop POS" }).replace("\n", "<br>")}</div>" +
+        "<div>$heading</div></div><table>$rows</table><p class='sign'>Prepared by: ______________ &nbsp; Checked by: ______________</p>"
+}
+
 fun print(c: Context, title: String, text: String) {
+    val receipt = title.startsWith("invoice") || title.startsWith("bill")
+    val base = "body{font-family:sans-serif;color:#000;margin:0}table{width:100%;border-collapse:collapse}.r{text-align:right}.c{text-align:center}"
+    val css = if (receipt) base + "@page{margin:0}body{font-size:${if (paper80) 13 else 11}px;padding:4px 8px}.shop{font-size:1.5em;font-weight:bold}" +
+        "hr{border:0;border-top:1px dashed #000}td{padding:1px 0;vertical-align:top}.total td{font-size:1.35em;font-weight:bold}.note{font-style:italic}.title{text-align:center;font-weight:bold;font-size:1.3em;letter-spacing:2px;border:2px solid #000;margin:6px 0;padding:3px}" +
+        ".th td{border-top:2px solid #000;border-bottom:2px solid #000;font-weight:bold}.line td{border-bottom:1px dotted #777}" +
+        ".sum{border-top:2px solid #000;margin-top:4px}.total td{border-top:2px solid #000;border-bottom:2px solid #000}.strong td{font-weight:bold}"
+    else base + "@page{margin:14mm}body{font-size:13px}.banner{border-bottom:4px solid #4F46E5;padding-bottom:10px;margin-bottom:14px;text-align:center}" +
+        ".shop{font-size:22px;font-weight:bold;color:#4F46E5}td{padding:7px 10px;border-bottom:1px solid #ddd}" +
+        ".section td{background:#EEF2FF;font-weight:bold}.sign{margin-top:60px;text-align:center}*{-webkit-print-color-adjust:exact}"
+    val body = if (receipt) receiptHtml(text) else reportHtml(c, title, text)
+    // Paper sizes are in thousandths of an inch; the roll length grows with the bill
+    val size = if (!receipt) PrintAttributes.MediaSize.ISO_A4
+        else PrintAttributes.MediaSize("roll", "Receipt", if (paper80) 3150 else 2283, 3000 + text.lines().size * 260)
     val web = WebView(c)
     web.webViewClient = object : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String?) {
             val manager = c.getSystemService(Context.PRINT_SERVICE) as PrintManager
-            manager.print(title, view.createPrintDocumentAdapter(title), PrintAttributes.Builder().build())
+            val attributes = PrintAttributes.Builder().setMediaSize(size)
+            if (receipt) attributes.setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+            manager.print(title, view.createPrintDocumentAdapter(title), attributes.build())
         }
     }
-    web.loadDataWithBaseURL(null, "<meta charset='utf-8'><pre style='white-space:pre-wrap;font-size:14px'>" +
-        TextUtils.htmlEncode(text) + "</pre>", "text/html", "utf-8", null)
+    web.loadDataWithBaseURL(null, "<html><head><meta charset='utf-8'><style>$css</style></head><body>$body</body></html>", "text/html", "utf-8", null)
     printing = web
 }
 
@@ -59,9 +122,17 @@ fun shopHeader(c: Context): String {
 
 fun invoice(s: Sale, header: String): String {
     val paid = listOf("Cash" to s.cash, "bKash" to s.bkash, "Nagad" to s.nagad, "Rocket" to s.rocket, "Pubali" to s.bank, "DBBL" to s.card)
-        .filter { it.second > 0 }.joinToString("\n") { "${it.first}: ${tk(it.second)}" }
-    return "$header\nSales Receipt #${s.id}\n${date(s.time)}\n${s.customer}\n----------------\n${s.items}\n----------------\n" +
-        "Grand total: ${tk(s.total)}\n$paid\nThank you"
+        .filter { it.second > 0 }.map { "Paid by ${it.first}: ${tk(it.second)}" }
+    val (items, info) = s.items.lines().partition { " × " in it }
+    val server = info.filter { it.startsWith("Served by") }
+    val after = info.filter { it.startsWith("Amount received") || it.startsWith("Change returned") }
+    val before = info - server.toSet() - after.toSet()
+    val head = listOf(header, "INVOICE #${s.id}", "Date: ${date(s.time)}") +
+        (if (s.customer.isNotBlank()) listOf("Customer: ${s.customer}") else emptyList()) + server
+    val totals = before + "Grand total: ${tk(s.total)}" + paid + after
+    val line = "\n----------------\n"
+    return head.filter { it.isNotBlank() }.joinToString("\n") + line + items.joinToString("\n") + line +
+        totals.joinToString("\n") + "\nThank you"
 }
 
 @Composable fun Reports(store: Store, sales: List<Sale>, entries: List<Entry>) {
@@ -113,7 +184,10 @@ fun invoice(s: Sale, header: String): String {
             item {
                 Row { names.forEachIndexed { i, n -> TextButton({ range = i }) { Text(if (range == i) "● $n" else n) } } }
                 Text(report)
-                Button({ share(context, report) }) { Text("Share report") }
+                Row {
+                    Button({ share(context, report) }) { Text("Share report") }
+                    TextButton({ print(context, "report", report) }) { Text("Print / PDF") }
+                }
             }
             item {
                 Text("Sales in last 7 days")

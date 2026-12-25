@@ -86,7 +86,7 @@ fun restore(c: Context, db: Db, uri: Uri) {
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { restoreUri = it }
     LazyColumn {
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("", "Stock purchase", "", "Backup", "Shop", "Customer", "Adjust", "Petty cash").forEachIndexed { i, t ->
+            Row(Modifier.horizontalScroll(rememberScrollState())) { listOf("", "", "", "Backup", "Shop", "Customer", "Adjust", "Petty cash").forEachIndexed { i, t ->
                 if (t.isNotEmpty())
                 TextButton({ page = i; doomed = null; title = ""; amount = ""; qty = ""; picked = null }) { Text(if (page == i) "● $t" else t) }
             } }
@@ -139,7 +139,7 @@ fun restore(c: Context, db: Db, uri: Uri) {
                     }) { Text("Confirm restore") }
                 }
             }
-            4 -> item { ShopForm(); SettingsForm(); ChangePin() }
+            4 -> item { ShopForm(); SettingsForm(); ChangePin(); UsersForm() }
             5 -> item { Customers(db.store(), sales, entries) }
             6 -> item { Adjust(db.store(), products, entries) }
             else -> item { PettyCash(db.store(), true, Modifier) }

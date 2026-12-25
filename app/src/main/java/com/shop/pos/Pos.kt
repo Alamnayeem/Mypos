@@ -45,7 +45,9 @@ import kotlinx.coroutines.launch
     val autoCredit = returned.sumOf { it.sell * (back[it.id] ?: 0) }
     val credit = if (backValue.isBlank() || returned.isEmpty()) autoCredit else paisa(backValue)
     val disc = paisa(discount)
-    val total = sub - (disc ?: 0) - (credit ?: 0)
+    val base = sub - (disc ?: 0L) - (credit ?: 0L)
+    val vat = (base.coerceAtLeast(0L) * vatBp + 5000L) / 10000L
+    val total = base + vat
     val typed = listOf("bKash", "Nagad", "Rocket", "DBBL", "Pubali").associateWith { paisa(pay[it] ?: "") }
     // The selected method, left empty, takes everything the other digital methods have not covered
     val digital = typed.mapValues { (m, v) ->
@@ -72,14 +74,20 @@ import kotlinx.coroutines.launch
                     busy = true
                     val sold = lines.associate { it.id to (cart[it.id] ?: 0) }
                     val gotBack = returned.associate { it.id to (back[it.id] ?: 0) }
+                    fun percent() = java.math.BigDecimal.valueOf(vatBp, 2).stripTrailingZeros().toPlainString()
                     val text = (lines.map { "${it.name} × ${sold[it.id]} = ${tk(it.sell * (sold[it.id] ?: 0))}" } +
                         returned.map { "Returned: ${it.name} × ${gotBack[it.id]}" } +
-                        listOfNotNull(if (change > 0) "Cash received: ${tk(given ?: 0L)}, Change: ${tk(change)}" else null) +
-                        listOfNotNull(if ((credit ?: 0) > 0) "Exchange value: -${tk(credit ?: 0)}" else null)).joinToString("\n")
+                        listOfNotNull("Subtotal: ${tk(sub)}",
+                            if ((disc ?: 0L) > 0L) "Discount: -${tk(disc ?: 0L)}" else null,
+                            if ((credit ?: 0L) > 0L) "Exchange value: -${tk(credit ?: 0L)}" else null,
+                            if (vat > 0L) "VAT (${percent()}%): ${tk(vat)}" else null,
+                            "Amount received: ${tk((given ?: 0L) + other)}",
+                            "Change returned: ${tk(change)}",
+                            "Served by: $currentUser")).joinToString("\n")
                     val cost = lines.sumOf { it.buy * (sold[it.id] ?: 0) } - returned.sumOf { it.buy * (gotBack[it.id] ?: 0) }
                     fun paid(m: String) = digital[m] ?: 0L
                     val sale = Sale(time = System.currentTimeMillis(), items = text, customer = customer.trim(), total = total,
-                        profit = total - cost, cash = need, bkash = paid("bKash"), nagad = paid("Nagad"),
+                        profit = total - vat - cost, cash = need, bkash = paid("bKash"), nagad = paid("Nagad"),
                         due = 0, rocket = paid("Rocket"), bank = paid("Pubali"), card = paid("DBBL"),
                         lines = (sold.map { "${it.key}:${it.value}" } + gotBack.map { "${it.key}:-${it.value}" }).joinToString(","))
                     val message = "Change to return: ${tk(change)}"
@@ -154,6 +162,7 @@ import kotlinx.coroutines.launch
                 Column(Modifier.padding(16.dp)) {
                     Text("Total payable")
                     Text(tk(total.coerceAtLeast(0)), style = MaterialTheme.typography.headlineMedium)
+                    if (vat > 0L) Text("Includes VAT ${tk(vat)}")
                 }
             }
             if (total < 0) Text("Exchange not allowed: add products worth ${tk(-total)} more", color = MaterialTheme.colorScheme.error)
