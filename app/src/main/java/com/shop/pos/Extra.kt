@@ -1,5 +1,7 @@
 package com.shop.pos
 
+import androidx.compose.ui.unit.dp
+
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
